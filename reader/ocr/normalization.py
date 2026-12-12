@@ -41,11 +41,6 @@ PREFECTURE_OCR_ALIASES = _prefecture_ocr_aliases()
 def normalize_address_line(text: str) -> str:
     """Normalize one address line without collapsing meaningful Latin word spacing."""
     normalized = unicodedata.normalize("NFKC", text).replace("\t", " ")
-    for alias, canonical in PREFECTURE_OCR_ALIASES.items():
-        normalized = normalized.replace(alias, canonical)
-    # In an address component, an at-sign between digits is an OCR zero confusion.
-    # Keep @ unchanged everywhere else (for example, a legitimate Latin building name).
-    normalized = re.sub(r"(?<=\d)@(?=\d)", "0", normalized)
     normalized = re.sub(r"[ \u3000]+", " ", normalized).strip()
     for _ in range(3):
         normalized = re.sub(rf"(?<={_JP}) (?={_JP})", "", normalized)
@@ -79,6 +74,11 @@ def join_address_lines(lines: list[str]) -> str:
 def normalize_name_candidate(text: str) -> str:
     """Name-only normalization: retain Latin, Katakana, spaces, hyphens and apostrophes."""
     normalized = unicodedata.normalize("NFKC", text).replace("’", "'").replace("‘", "'").replace("‐", "-")
+    # Never turn an unsupported letter or embedded digit into a different plausible name.
+    if any((char.isalpha() and not re.fullmatch(r"[A-Za-zァ-ヶー]", char)) for char in normalized):
+        return ""
+    if re.search(r"[A-Za-zァ-ヶー]\d|\d[A-Za-zァ-ヶー]", normalized):
+        return ""
     normalized = re.sub(r"[^A-Za-zァ-ヶー\s.'\-]", " ", normalized)
     normalized = re.sub(r"\s+", " ", normalized).strip(" -'.")
     return normalized.upper()
@@ -120,6 +120,10 @@ def address_review_reasons(text: str, confidence: float) -> list[str]:
         reasons.append("low_confidence")
     if not text:
         return reasons or ["empty_candidate"]
+    if re.search(r"(?<=\d)@(?=\d)", text):
+        reasons.append("ambiguous_digit")
+    if any(text.startswith(alias) for alias in PREFECTURE_OCR_ALIASES):
+        reasons.append("ambiguous_prefecture")
     if not any(text.startswith(prefecture) for prefecture in PREFECTURES):
         reasons.append("address_pattern_unconfirmed")
     if len(re.findall(r"[。、】【]{2,}|[!?]{2,}", text)):

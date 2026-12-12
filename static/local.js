@@ -103,7 +103,12 @@
     const card = state.result;
     $("resultBlock").hidden = !card;
     $("ocrDebug").hidden = true;
-    if (!card) return;
+    if (!card) {
+      $("resultTable").replaceChildren();
+      $("warnings").replaceChildren();
+      $("ocrDebug").textContent = "";
+      return;
+    }
     const table = $("resultTable");
     table.innerHTML = "";
     fieldKeys.forEach((key, index) => {
@@ -153,6 +158,8 @@
   async function scan() {
     const cardNumber = $("cardNumber").value.trim().toUpperCase();
     if (!/^[A-Z]{2}\d{8}[A-Z]{2}$/.test(cardNumber)) { say("scanMessage", t("invalid_number"), true); return; }
+    state.result = null;
+    renderResult();
     say("scanMessage", t("reading"));
     try {
       const result = await api("/api/local/manual-scan", { reader_id: Number($("readerSelect").value || 0), card_number: cardNumber, use_mock: $("useMock").checked });
@@ -184,7 +191,7 @@
     $("ocrDebug").textContent = [t("ocr_diagnostics_title"), `status: ${card.front_ocr_status || "—"}`, `engine: ${card.front_ocr_engine || "—"}`, `model: ${card.front_ocr_model || "—"}`, `confidence: ${card.front_ocr_confidence || "—"}`, `detected text rows: ${card.front_ocr_row_count || "—"}`, `image dimensions: ${dimension}`, `nationality extraction: ${card.front_ocr_nationality_strategy || "—"}`, `address extraction: ${card.front_ocr_address_strategy || "—"}`, `name review: ${card.name_ocr_status || "—"}`, `address review: ${card.address_ocr_status || "—"}`].join("\n");
     $("ocrDebug").hidden = !$("ocrDebug").hidden;
   });
-  $("discard").addEventListener("click", () => { state.result = null; renderResult(); });
+  $("discard").addEventListener("click", () => { state.result = null; $("cardNumber").value = ""; renderResult(); });
   translatePage();
   refresh();
 })();

@@ -95,16 +95,21 @@ def recognize_address_candidates(engine: OcrEngine, image: bytes) -> OcrResult:
     if not lines:
         return _best_result(engine, image, field="address")
     results = [_best_result(engine, line, field="address") for line in lines]
-    successful = [result for result in results if result.text]
-    if not successful:
-        return _best_result(engine, image, field="address")
+    warnings = list(dict.fromkeys(warning for result in results for warning in result.warnings))
+    if any(not result.text.strip() for result in results):
+        # Do not expose a plausible address assembled from just the readable rows.
+        return OcrResult(
+            engine=results[0].engine,
+            model=results[0].model,
+            warnings=[*warnings, "address_line_unreadable"],
+        )
     return OcrResult(
-        text="\n".join(result.text for result in successful),
-        lines=[result.text for result in successful],
-        confidence=round(mean(result.confidence or 0.0 for result in successful), 4),
-        engine=successful[0].engine,
-        model=successful[0].model,
-        warnings=list(dict.fromkeys(warning for result in successful for warning in result.warnings)),
+        text="\n".join(result.text for result in results),
+        lines=[result.text for result in results],
+        confidence=min(result.confidence or 0.0 for result in results),
+        engine=results[0].engine,
+        model=results[0].model,
+        warnings=warnings,
     )
 
 
