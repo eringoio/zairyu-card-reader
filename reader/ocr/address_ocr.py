@@ -15,13 +15,13 @@ from reader.ocr.pipeline import recognize_address_candidates
 from reader.parsing.address_splitter import split_japanese_address
 
 
-def extract_address_ocr_candidate(text: str) -> dict[str, str]:
+def extract_address_ocr_candidate(text: str, *, field_only: bool = False) -> dict[str, str]:
     lines = normalize_address_text(text)
     normalized = "\n".join(lines)
     address = join_address_lines(lines)
     # The parser is used only to isolate an address for compatibility callers that provide
     # a multi-line whole-card result. RC2 DFD1 itself is an address-only field.
-    parsed = parse_front_ocr_text(normalized) if len(lines) > 1 else {}
+    parsed = parse_front_ocr_text(normalized) if not field_only and len(lines) > 1 else {}
     if parsed.get("address"):
         address = join_address_lines(normalize_address_text(parsed["address"]))
     split = split_japanese_address(address)
@@ -36,10 +36,12 @@ def extract_address_ocr_candidate(text: str) -> dict[str, str]:
 
 def build_address_ocr_result(result: OcrResult) -> dict[str, Any]:
     """Convert local OCR text to reviewed address candidates without exposing raw OCR."""
-    candidate = extract_address_ocr_candidate(result.text)
+    candidate = extract_address_ocr_candidate(result.text, field_only=True)
     confidence = float(result.confidence or 0.0)
     suggested = str(candidate["address_full_candidate"])
     reasons = address_review_reasons(suggested, confidence)
+    if "address_line_unreadable" in result.warnings:
+        reasons.append("address_line_unreadable")
     candidate["address_ocr_engine"] = result.engine
     candidate["address_ocr_model"] = result.model
     candidate["address_ocr_engine_confidence"] = str(result.confidence) if result.confidence is not None else ""

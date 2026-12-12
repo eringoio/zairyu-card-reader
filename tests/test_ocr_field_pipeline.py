@@ -22,9 +22,9 @@ def test_address_removes_only_japanese_component_spacing() -> None:
     assert normalize_address_line("Maison Park No. 3705") == "Maison Park No.3705"
 
 
-def test_address_normalizes_known_prefecture_glyph_and_numeric_at_sign() -> None:
-    assert normalize_address_line("爱知県名古屋市中区栄5@1号") == "愛知県名古屋市中区栄501号"
-    assert normalize_address_line("广岛县広島市中区5@1号") == "広島県広島市中区501号"
+def test_address_flags_uncertain_glyphs_without_rewriting() -> None:
+    assert normalize_address_line("爱知県名古屋市中区栄5@1号") == "爱知県名古屋市中区栄5@1号"
+    assert normalize_address_line("广岛县広島市中区5@1号") == "广岛县広島市中区5@1号"
     assert normalize_address_line("Sample Tower @ 501") == "Sample Tower @ 501"
 
 
@@ -105,3 +105,30 @@ def test_pipeline_normalizes_engine_text_before_returning_it() -> None:
 
     assert result.text == "O'BRIEN MARY-JANE"
     assert "ocr_raw_candidate" not in repr(result)
+
+
+def test_uncertain_address_requires_review_even_at_high_confidence() -> None:
+    data = build_address_ocr_result(OcrResult(text="爱知県架空市5@1号", confidence=0.99))
+    assert data["address_full_candidate"] == "爱知県架空市5@1号"
+    assert {"ambiguous_digit", "ambiguous_prefecture"} <= set(data["address_ocr_review_reasons"])
+
+
+def test_missing_address_row_withholds_entire_field(monkeypatch) -> None:
+    from reader.ocr import pipeline
+
+    monkeypatch.setattr(pipeline, "segment_text_lines", lambda image: [b"a", b"b", b"c"])
+    for failed in (b"a", b"b", b"c"):
+        def recognize(engine, line, *, field, missing=failed):
+            return OcrResult(text="" if line == missing else "架空町", confidence=0.99)
+
+        monkeypatch.setattr(pipeline, "_best_result", recognize)
+        result = recognize_address_candidates(None, b"synthetic")
+        assert not result.text and not result.lines and result.confidence is None
+        data = build_address_ocr_result(result)
+        assert not data["address_full_candidate"]
+        assert "address_line_unreadable" in data["address_ocr_review_reasons"]
+
+
+def test_unsupported_name_letters_do_not_produce_a_shortened_identity() -> None:
+    assert not extract_name_ocr_candidate("JOSÉ SAMPLE")
+    assert not extract_name_ocr_candidate("SAM0PLE TEST")

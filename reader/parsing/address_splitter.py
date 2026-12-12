@@ -66,6 +66,9 @@ def split_japanese_address(address: str) -> dict[str, str]:
         return result
 
     rest = full[len(prefecture) :]
+    # 四日市市 contains a 市 inside the municipality name itself.
+    if prefecture == "三重県" and rest.startswith("四日市市"):
+        return {**result, "address_prefecture": prefecture, "address_municipality": rest[:4], "address_other": rest[4:]}
     match = re.match(r"(.+?市.+?区)(.+)$", rest)
     if match is None:
         match = re.match(r"(.+?[市区町村])(.+)$", rest)

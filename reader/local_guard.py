@@ -102,8 +102,8 @@ def request_provenance_is_acceptable(
     """
     if method.upper() not in STATE_CHANGING_METHODS:
         return True
-    if origin is not None:
-        return origin_is_local(origin)
+    if origin is not None and not origin_is_local(origin):
+        return False
     if sec_fetch_site is not None and sec_fetch_site.lower() not in {"same-origin", "none"}:
         return False
     if referer is not None:
@@ -118,7 +118,7 @@ def token_is_required(path: str) -> bool:
 
 def token_matches(presented: str | None, expected: str) -> bool:
     """Constant-time comparison, so a wrong token cannot be recovered by timing."""
-    if not presented:
+    if not presented or not presented.isascii():
         return False
     return secrets.compare_digest(presented, expected)
 

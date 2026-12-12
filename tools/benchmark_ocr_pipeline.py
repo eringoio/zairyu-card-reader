@@ -11,7 +11,7 @@ from statistics import mean
 from reader.ocr.address_ocr import read_address_image
 from reader.ocr.engines import get_ocr_engine
 from reader.ocr.name_ocr import read_name_image
-from tests.ocr_benchmark_cases import SYNTHETIC_OCR_CASES
+from tests.ocr_benchmark_cases import ADDRESS_COMPONENTS, SYNTHETIC_OCR_CASES
 
 
 def _distance(left: str, right: str) -> int:
@@ -31,6 +31,8 @@ def main() -> int:
     args = parser.parse_args()
     engine = get_ocr_engine()
     rows: list[dict[str, object]] = []
+    components: list[bool] = []
+    edits = characters = 0
     for index, case in enumerate(SYNTHETIC_OCR_CASES):
         image = (args.images / f"{index:02d}-{case.name}.png").read_bytes()
         started = time.perf_counter()
@@ -41,14 +43,30 @@ def main() -> int:
             data, _ = read_address_image(image, engine=engine)
             actual = str(data["address_full_candidate"])
         elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
-        rows.append({"case": case.name, "field": case.field, "expected": case.text.replace("\n", ""), "actual": actual, "exact": actual == case.text.replace("\n", ""), "cer": _distance(actual, case.text.replace("\n", "")) / max(1, len(case.text.replace("\n", ""))), "latency_ms": elapsed_ms})
+        expected = case.text.replace("\n", " " if case.name == "mixed_lines" else "")
+        distance = _distance(actual, expected)
+        edits += distance
+        characters += len(expected)
+        checks = {}
+        if case.name in ADDRESS_COMPONENTS:
+            keys = ("address_prefecture", "address_municipality", "address_other")
+            checks = {key: data.get(key) == value for key, value in zip(keys, ADDRESS_COMPONENTS[case.name], strict=True)}
+            components.extend(checks.values())
+        rows.append({
+            "case": case.name, "field": case.field, "expected": expected, "actual": actual,
+            "exact": actual == expected, "cer": distance / max(1, len(expected)),
+            "components": checks, "latency_ms": elapsed_ms,
+        })
     address_rows = [row for row in rows if row["field"] == "address"]
     output = {
         "engine": getattr(engine, "model_name", "unavailable"),
         "model_profile": "ppocrv6",
         "exact_line_accuracy": sum(bool(row["exact"]) for row in rows) / len(rows),
         "character_error_rate": sum(float(row["cer"]) for row in rows) / len(rows),
-        "address_component_preservation": sum("府" in str(row["actual"]) or "県" in str(row["actual"]) for row in address_rows) / len(address_rows),
+        "pooled_cer": edits / max(1, characters),
+        "abstentions": sum(not row["actual"] for row in rows),
+        "address_component_preservation": mean(components) if components else None,
+        "address_components_scored": len(components),
         "name_latency_ms": [row["latency_ms"] for row in rows if row["field"] == "name"],
         "address_latency_ms": [row["latency_ms"] for row in address_rows],
         "name_latency_mean_ms": round(mean(row["latency_ms"] for row in rows if row["field"] == "name"), 2),

@@ -16,7 +16,7 @@ def degrade(image: Image.Image, mode: str, seed: int) -> Image.Image:
     if mode == "low_contrast":
         return ImageEnhance.Contrast(image).enhance(0.45)
     if mode == "broken_strokes":
-        return image.filter(ImageFilter.MinFilter(3))
+        return image.filter(ImageFilter.MaxFilter(3))
     if mode == "compression":
         # JPEG round-trip is intentional only for generated synthetic images.
         from io import BytesIO
@@ -39,7 +39,8 @@ def main() -> int:
     font = ImageFont.truetype(str(args.font), 36)
     for index, case in enumerate(SYNTHETIC_OCR_CASES):
         lines = case.text.splitlines()
-        image = Image.new("L", (900, 72 * len(lines) + 24), color=255)
+        width = max(900, 48 + max(font.getbbox(line)[2] for line in lines))
+        image = Image.new("L", (width, 72 * len(lines) + 24), color=255)
         draw = ImageDraw.Draw(image)
         for line_index, line in enumerate(lines):
             draw.text((16, 12 + line_index * 68), line, fill=0, font=font)
