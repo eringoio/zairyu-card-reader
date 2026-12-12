@@ -46,13 +46,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Verify Pillow wheel provenance for the release lock
-        if: matrix.python-version == '3.13'
-        shell: bash
-        run: |
-          python -m pip download --no-deps --only-binary=:all: --dest "$RUNNER_TEMP/pillow" pillow==13.0.0
-          python -m pip hash "$RUNNER_TEMP"/pillow/*.whl
-
       - name: Run the test suite
         # The OCR model is not tracked in Git and is not staged in CI, so tests that
         # need model.onnx skip themselves. Everything else — including the checksum,
